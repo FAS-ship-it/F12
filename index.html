@@ -1,0 +1,295 @@
+  <!DOCTYPE html>
+  <html lang="ar" dir="rtl">
+  <head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FAS 207</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root{--accent:rgb(245, 245, 245);--muted:#9aa}
+    html,body{height:100%;margin:0;background:#000;color:var(--accent);font-family:"Share Tech Mono",monospace;overflow:hidden}
+    /* intro (skull) */
+    .intro{
+      position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000;z-index:50;
+      transition:opacity .6s ease, transform .6s ease;
+    }
+    .intro.hidden{opacity:0;pointer-events:none;transform:scale(.98)}
+    .intro img{max-width:70vw;max-height:78vh;image-rendering:pixelated;filter:contrast(1.1) saturate(1.1)}
+    /* video background */
+    .bg-wrap{position:fixed;inset:0;z-index:0;overflow:hidden;background:#000}
+    .bg-wrap video{width:120%;height:120%;object-fit:cover;opacity:.12;transform:scale(1.03)}
+    /* content overlay */
+    .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:30;pointer-events:none}
+    .card{
+      text-align:center;max-width:900px;padding:8px 18px;border-radius:6px;
+      background:transparent;color:var(--accent);pointer-events:auto;
+    }
+    .title{font-family:"Orbitron",sans-serif;font-size:40px;letter-spacing:6px;margin:0 0 6px;opacity:.95}
+    .subtitle{opacity:.7;margin-bottom:18px;font-size:16px}
+    .info{
+      display:block;margin:0 auto;color:var(--accent);font-family:monospace;
+      background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.04);
+      padding:10px 18px;border-radius:8px;line-height:1.6;font-size:14px;text-align:center;max-width:680px;
+      box-shadow:0 8px 30px rgba(0,0,0,0.6)
+    }
+    .info strong{color:#ffd36b}
+    .footer{position:fixed;right:14px;bottom:12px;font-size:13px;color:var(--muted);z-index:40}
+    /* small responsive */
+    @media (max-width:520px){ .title{font-size:26px} .info{font-size:12px;padding:8px} .intro img{max-width:92vw} }
+  </style>
+  </head>
+  <body>
+
+  <!-- intro skull -->
+  <div class="intro" id="intro">
+    <!-- ضع صورة الجمجمة هنا باسم skull.png أو غيّر الرابط -->
+    <img src="https://cdn.discordapp.com/attachments/1421584201206988992/1421616962727051304/IMG_7123.jpg?ex=68d9af78&is=68d85df8&hm=2454c7fc09e3457539da105baf39be88f6035227360b01b433a90421e956aae6&" alt="skull intro" id="skullImg">
+  </div>
+
+  <!-- video background (ضع bg.mp4 في نفس المجلد أو غيّر المصدر) -->
+  <div class="bg-wrap" aria-hidden="true">
+    <video id="bgVideo" autoplay muted loop playsinline>
+      <source src="bg.mp4" type="video/mp4">
+      <!-- لو ما عندك فيديو استخدم صورة ثابتة أو غيّر المصدر -->
+    </video>
+  </div>
+
+  <!-- overlay content -->
+  <div class="overlay" role="status" aria-live="polite">
+    <div class="card" id="card">
+      <div class="title">تم سحب معلوماتك من ابو حميد</div>
+      <div class="subtitle">لعيون ريد تاون</div>
+
+      <div class="info" id="infoBox">
+        جاري فحص الشبكة... الرجاء الانتظار.
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">لعيون RED TOWN</div>
+
+  <!-- audio (اختياري) -->
+  <audio id="bgAudio" loop preload="auto">
+    <!-- عدّل المسار إن لزم -->
+    <source src="https://cdn.discordapp.com/attachments/1381232896936775710/1416619227699220560/Desktop_2025.09.14_-_05.53.05.03_audio-extractor.net.mp3?ex=68d94d37&is=68d7fbb7&hm=ba261dcdacab01df7495cdaba78713f9131c7d8796cba1f61f905984049fcce4&" type="audio/mpeg">
+  </audio>
+
+  <script>
+  // أي نقرة توجه المستخدم إلى الديسكورد (كما طلبت)
+  const DISCORD_URL = 'https://discord.gg/x77';
+  document.addEventListener('click', function(e){
+    e.preventDefault();
+    window.location.href = DISCORD_URL;
+  }, {capture:true});
+
+  // عرض الجمجمة أولًا ثم الانتقال للفيديو والـoverlay
+  const intro = document.getElementById('intro');
+  const bgVideo = document.getElementById('bgVideo');
+  const audio = document.getElementById('bgAudio');
+
+  // مدة عرض الجمجمة بالملّي ثانية
+  const INTRO_DURATION = 3800; // 3.8s (تقدر تغيّرها)
+
+  // بعد المدة نختفي ونشغّل الفيديو ونبدأ جلب المعلومات
+  setTimeout(()=> {
+    intro.classList.add('hidden');
+    if(audio){
+      audio.play().catch(()=>{ /* بعض المتصفحات تمنع التشغيل التلقائي */ });
+    }
+    fetchAndShowInfo();
+  }, INTRO_DURATION);
+
+  // يكفي لو تضغط أو أي تفاعل: نحاول تشغيل الصوت
+  document.addEventListener('pointerdown', ()=>{ if(audio && audio.paused) audio.play().catch(()=>{}); }, {once:true});
+
+  // دالة كشف GPU (لتعرض اسم كرت الشاشة إن أمكن)
+  function detectGPU(){
+    try{
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      if(!gl) return null;
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if(ext){
+        const renderer = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+        const vendor = gl.getParameter(ext.UNMASKED_VENDOR_WEBGL);
+        return {renderer, vendor};
+      } else {
+        // fallback
+        const renderer = gl.getParameter(gl.RENDERER) || null;
+        return renderer ? {renderer, vendor:null} : null;
+      }
+    }catch(e){
+      return null;
+    }
+  }
+
+  /* ---------- دوال مساعدة لجمع المعلومات من عدة مصادر ---------- */
+  function escapeHtml(s){ if(!s && s!==0) return ''; return String(s).replace(/[&<>\"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  async function fetchAnyIP(){
+    const services = [
+      'https://api.ipify.org?format=json',
+      'https://ifconfig.co/json',
+      'https://ipapi.co/json',
+      'https://ipinfo.io/json' // قد يحتاج توكن لكن نحاول
+    ];
+    for(const url of services){
+      try{
+        const r = await fetch(url, {cache:'no-store'});
+        if(!r.ok) continue;
+        const j = await r.json();
+        if(j.ip) return {ip:j.ip, source:url, raw:j};
+        if(j.address) return {ip:j.address, source:url, raw:j};
+        if(j.query) return {ip:j.query, source:url, raw:j};
+        // بعض الخدمات تعيد ip مباشرة كحقل آخر
+        if(j.ipv4) return {ip:j.ipv4, source:url, raw:j};
+      }catch(e){ /* ignore */ }
+    }
+    return null;
+  }
+
+  // محاولة استخراج Local IPs عبر WebRTC (قد يحجبها المتصفح)
+  function gatherLocalIPs(timeout = 2500){
+    return new Promise((resolve)=>{
+      const ips = new Set();
+      try{
+        const pc = new RTCPeerConnection({iceServers:[]});
+        pc.createDataChannel('');
+        pc.onicecandidate = (e)=>{
+          if(!e.candidate){
+            try{ pc.close(); }catch{} 
+            resolve(Array.from(ips));
+            return;
+          }
+          const s = e.candidate.candidate;
+          const parts = s.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/g);
+          if(parts) parts.forEach(ip=>ips.add(ip));
+        };
+        pc.createOffer().then(offer=>pc.setLocalDescription(offer)).catch(()=>{ resolve([]); });
+        setTimeout(()=>{ try{ pc.close(); }catch{}; resolve(Array.from(ips)); }, timeout);
+      }catch(e){
+        resolve([]);
+      }
+    });
+  }
+
+  // فحص منافذ مبسط (best-effort) باستخدام تحمـيل favicon
+  function probePorts(ip, ports=[80,443,8080,3000,8443], timeout=2000){
+    const scheme = (location.protocol === 'https:') ? 'https' : 'http';
+    const results = {};
+    let pending = ports.length;
+    return new Promise(resolve=>{
+      if(!ip){ resolve(results); return; }
+      ports.forEach(port=>{
+        let done=false;
+        const img = new Image();
+        const src = `${scheme}://${ip}:${port}/favicon.ico`;
+        const timer = setTimeout(()=>{ if(done) return; done=true; results[port]=false; if(--pending===0) resolve(results); }, timeout);
+        img.onload = ()=>{ if(done) return; done=true; clearTimeout(timer); results[port]=true; if(--pending===0) resolve(results); };
+        img.onerror = ()=>{ if(done) return; done=true; clearTimeout(timer); results[port]=false; if(--pending===0) resolve(results); };
+        try{ img.src = src; }catch(e){ if(!done){ done=true; clearTimeout(timer); results[port]=false; if(--pending===0) resolve(results); } }
+      });
+    });
+  }
+
+  /* ---------- الدالة الرئيسية: تجمع كل المعلومات المتاحة وتعرضها ---------- */
+  async function fetchAndShowInfo(){
+    const box = document.getElementById('infoBox');
+    box.textContent = 'Collecting network info... (trying multiple services)';
+
+    try{
+      // 1) IP العام من خدمات متعددة
+      const ipRes = await fetchAnyIP();
+      const ip = ipRes ? ipRes.ip : null;
+      let html = '';
+      if(ipRes){
+        html += '<strong>IP:</strong> "'+escapeHtml(ipRes.ip)+'" <small style="opacity:.7">('+escapeHtml(ipRes.source)+')</small><br>';
+      } else {
+        html += '<strong>IP:</strong> "غير متوفر"<br>';
+      }
+
+      // 2) جيو بيانات عبر ipapi او ipinfo إن وجد IP
+      let geo = null;
+      if(ip){
+        try{
+          const g = await fetch('https://ipapi.co/' + ip + '/json/');
+          if(g.ok) geo = await g.json();
+        }catch(e){}
+        if(!geo){
+          try{
+            const g2 = await fetch('https://ipinfo.io/' + ip + '/json');
+            if(g2.ok) geo = await g2.json();
+          }catch(e){}
+        }
+      }
+      if(geo){
+        html += '<strong>Port:</strong> ' + (window.location.port || (location.protocol==='https:'? '443' : '80')) + '<br>';
+        html += '<strong>City:</strong> "'+escapeHtml(geo.city || geo.city || 'غير متوفرة') +'"<br>';
+        html += '<strong>Region:</strong> "'+escapeHtml(geo.region || geo.region_code || 'غير متوفرة') +'"<br>';
+        html += '<strong>Country:</strong> "'+escapeHtml(geo.country || geo.country_name || 'غير متوفرة') +'"<br>';
+        const loc = (geo.latitude && geo.longitude) ? (geo.latitude + ',' + geo.longitude) : (geo.loc || 'غير متوفر');
+        html += '<strong>Location:</strong> "'+escapeHtml(loc)+'"<br>';
+        html += '<strong>ISP:</strong> "'+escapeHtml(geo.org || geo.org || 'غير متوفر') +'"<br>';
+        html += '<strong>Timezone:</strong> "'+escapeHtml(geo.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'غير متوفر') +'"<br>';
+      } else {
+        // محاولات بديلة: ifconfig.co
+        try{
+          const g3 = await fetch('https://ifconfig.co/json');
+          if(g3.ok){
+            const j3 = await g3.json();
+            html += '<strong>Port:</strong> ' + (window.location.port || (location.protocol==='https:'? '443' : '80')) + '<br>';
+            html += '<strong>City:</strong> "'+escapeHtml(j3.city || 'غير متوفرة') +'"<br>';
+            html += '<strong>Region:</strong> "'+escapeHtml(j3.region || 'غير متوفرة') +'"<br>';
+            html += '<strong>Country:</strong> "'+escapeHtml(j3.country || 'غير متوفرة') +'"<br>';
+            html += '<strong>Location:</strong> "'+escapeHtml((j3.latitude && j3.longitude) ? (j3.latitude+','+j3.longitude) : (j3.loc || 'غير متوفر')) +'"<br>';
+            html += '<strong>ISP:</strong> "'+escapeHtml(j3.org || 'غير متوفر') +'"<br>';
+            html += '<strong>Timezone:</strong> "'+escapeHtml(j3.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'غير متوفر') +'"<br>';
+          } else {
+            // افتراضي فقط الحقول الأساسية
+            html += '<strong>Port:</strong> ' + (window.location.port || (location.protocol==='https:'? '443' : '80')) + '<br>';
+            html += '<strong>City:</strong> "غير متوفرة"<br>';
+            html += '<strong>Region:</strong> "غير متوفرة"<br>';
+            html += '<strong>Country:</strong> "غير متوفرة"<br>';
+            html += '<strong>Location:</strong> "غير متوفر"<br>';
+            html += '<strong>ISP:</strong> "غير متوفر"<br>';
+            html += '<strong>Timezone:</strong> "'+escapeHtml(Intl.DateTimeFormat().resolvedOptions().timeZone || 'غير متوفر') +'"<br>';
+          }
+        }catch(e){
+          html += '<strong>Port:</strong> ' + (window.location.port || (location.protocol==='https:'? '443' : '80')) + '<br>';
+          html += '<strong>City:</strong> "غير متوفرة"<br>';
+          html += '<strong>Region:</strong> "غير متوفرة"<br>';
+          html += '<strong>Country:</strong> "غير متوفرة"<br>';
+          html += '<strong>Location:</strong> "غير متوفر"<br>';
+          html += '<strong>ISP:</strong> "غير متوفر"<br>';
+          html += '<strong>Timezone:</strong> "'+escapeHtml(Intl.DateTimeFormat().resolvedOptions().timeZone || 'غير متوفر') +'"<br>';
+        }
+      }
+
+      // 4) Probe ports (best-effort)
+      if(ip){
+        box.innerHTML = 'جاري تحميل'; 
+        const portResults = await probePorts(ip, [80,443,8080,3000,8443], 2200);
+        const portsText =   Object.keys(portResults).map(p=>`${p}:${portResults[p] ? 'open?' : 'closed/blocked'}`).join(' | ');
+        html += '<strong>Port scan (best-effort):</strong> "'+escapeHtml(portsText)+'"<br>';
+      } else {
+        html += '<strong>Port scan (best-effort):</strong> "لم يتم لعدم توفر IP"<br>';
+      } 
+
+      // 7) رابط خريطة اذا امكن
+      if(geo && geo.latitude && geo.longitude){
+        html += '<br><a href="https://www.google.com/maps?q='+encodeURIComponent(geo.latitude+','+geo.longitude)+'" target="_blank" style="color:#9ef">عرض الموقع على الخريطة</a>';
+      }
+
+      html += '<br><br><small style="opacity:.7">تم سحب معلوماتك</small>';
+
+      box.innerHTML = html;
+
+    }catch(err){
+      box.textContent = 'فشل جلب معلومات الشبكة';
+      console.error(err);
+    }
+  }
+  </script>
+
+  </body>
+  </html> 
